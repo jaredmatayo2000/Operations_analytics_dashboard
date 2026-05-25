@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Operations Analytics Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #f0f2f5;
+      color: #1a1a2e;
+      min-height: 100vh;
+    }
+
+    /* ── Header ─────────────────────────────────────── */
+    header {
+      background: #0f3460;
+      color: #fff;
+      padding: 1rem 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    header h1 { font-size: 1.15rem; font-weight: 600; letter-spacing: .02em; }
+    header p  { font-size: 0.8rem; opacity: .7; margin-top: 2px; }
+
+    .header-controls { display: flex; gap: 10px; align-items: center; }
+    .header-controls label { font-size: 0.8rem; opacity: .8; }
+    select {
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: none;
+      background: rgba(255,255,255,.15);
+      color: #fff;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    select option { background: #0f3460; }
+
+    /* ── Main layout ─────────────────────────────────── */
+    main { max-width: 1280px; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
+
+    .section-label {
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      color: #6b7280;
+      margin: 1.75rem 0 0.75rem;
+    }
+
+    /* ── KPI cards ───────────────────────────────────── */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+    }
+    .kpi {
+      background: #fff;
+      border-radius: 10px;
+      padding: 1rem 1.1rem;
+      border-left: 4px solid #0f3460;
+    }
+    .kpi.green  { border-left-color: #059669; }
+    .kpi.amber  { border-left-color: #d97706; }
+    .kpi.teal   { border-left-color: #0891b2; }
+    .kpi-label  { font-size: 0.72rem; color: #6b7280; margin-bottom: 6px; }
+    .kpi-value  { font-size: 1.75rem; font-weight: 700; color: #111827; line-height: 1; }
+    .kpi-delta  { font-size: 0.72rem; margin-top: 6px; }
+    .kpi-delta.up   { color: #059669; }
+    .kpi-delta.down { color: #dc2626; }
+    .kpi-delta.neutral { color: #6b7280; }
+
+    /* ── Chart grid ──────────────────────────────────── */
+    .chart-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      background: #fff;
+      border-radius: 10px;
+      padding: 1.1rem 1.25rem;
+    }
+    .card-title {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: #6b7280;
+      margin-bottom: 14px;
+    }
+    .chart-wrap { position: relative; height: 200px; }
+
+    /* ── Horizontal bar chart (CSS) ──────────────────── */
+    .bar-list { list-style: none; }
+    .bar-item { margin-bottom: 10px; }
+    .bar-meta  { display: flex; justify-content: space-between; font-size: 0.78rem;
+                 color: #374151; margin-bottom: 4px; }
+    .bar-track { background: #f3f4f6; border-radius: 4px; height: 10px; overflow: hidden; }
+    .bar-fill  { height: 10px; border-radius: 4px; background: #378ADD;
+                 transition: width .5s ease; }
+
+    /* ── PO table ────────────────────────────────────── */
+    .table-wrap { overflow-x: auto; }
+    table  { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    th     { text-align: left; padding: 8px 10px; font-size: 0.7rem; font-weight: 600;
+             text-transform: uppercase; letter-spacing: .05em; color: #6b7280;
+             border-bottom: 1.5px solid #e5e7eb; }
+    td     { padding: 9px 10px; border-bottom: 1px solid #f3f4f6; color: #111827; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #f9fafb; }
+
+    .badge { font-size: 0.68rem; font-weight: 600; padding: 3px 9px; border-radius: 20px; }
+    .on-track { background: #d1fae5; color: #065f46; }
+    .delayed  { background: #fee2e2; color: #991b1b; }
+    .pending  { background: #fef3c7; color: #92400e; }
+    .delivered{ background: #ede9fe; color: #4c1d95; }
+
+    /* ── Pipeline log ────────────────────────────────── */
+    .log-list { list-style: none; }
+    .log-item {
+      display: flex; gap: 12px; padding: 8px 0;
+      border-bottom: 1px solid #f3f4f6;
+    }
+    .log-item:last-child { border-bottom: none; }
+    .log-dot {
+      width: 9px; height: 9px; border-radius: 50%;
+      margin-top: 5px; flex-shrink: 0;
+    }
+    .log-text  { font-size: 0.82rem; color: #111827; }
+    .log-time  { font-size: 0.72rem; color: #9ca3af; margin-top: 2px; }
+
+    /* ── Loading overlay ─────────────────────────────── */
+    #loading {
+      position: fixed; inset: 0; background: rgba(255,255,255,.85);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1rem; color: #0f3460; font-weight: 600; z-index: 100;
+    }
+
+    /* ── Responsive ──────────────────────────────────── */
+    @media (max-width: 640px) {
+      header { padding: .75rem 1rem; }
+      main   { padding: 1rem .75rem 2rem; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="loading">Loading dashboard data…</div>
+
+<header>
+  <div>
+    <h1>Operations Analytics Dashboard</h1>
+    <p>Fleet &amp; Supply Chain · Nairobi Operations</p>
+  </div>
+  <div class="header-controls">
+    <label for="period">Period</label>
+    <select id="period" onchange="fetchAll()">
+      <option value="30">Last 30 days</option>
+      <option value="60">Last 60 days</option>
+      <option value="90">Last 90 days</option>
+    </select>
+  </div>
+</header>
+
+<main>
+
+  <!-- KPI Cards -->
+  <p class="section-label">Key performance indicators</p>
+  <div class="kpi-grid">
+    <div class="kpi green">
+      <p class="kpi-label">Fleet utilisation</p>
+      <p class="kpi-value" id="kpi-util">—</p>
+      <p class="kpi-delta" id="kpi-util-d"></p>
+    </div>
+    <div class="kpi teal">
+      <p class="kpi-label">On-time deliveries</p>
+      <p class="kpi-value" id="kpi-otd">—</p>
+      <p class="kpi-delta" id="kpi-otd-d"></p>
+    </div>
+    <div class="kpi amber">
+      <p class="kpi-label">Open purchase orders</p>
+      <p class="kpi-value" id="kpi-po">—</p>
+      <p class="kpi-delta neutral" id="kpi-po-d"></p>
+    </div>
+    <div class="kpi">
+      <p class="kpi-label">Data quality score</p>
+      <p class="kpi-value" id="kpi-dq">—</p>
+      <p class="kpi-delta up" id="kpi-dq-d">Post-cleaning</p>
+    </div>
+  </div>
+
+  <!-- Charts row 1 -->
+  <p class="section-label">Fleet analytics</p>
+  <div class="chart-grid">
+    <div class="card">
+      <p class="card-title">Machinery utilisation by type</p>
+      <ul class="bar-list" id="util-bars"></ul>
+    </div>
+    <div class="card">
+      <p class="card-title">Weekly utilisation trend</p>
+      <div class="chart-wrap"><canvas id="line-chart"></canvas></div>
+    </div>
+    <div class="card">
+      <p class="card-title">Fuel consumption (weekly avg, L)</p>
+      <div class="chart-wrap"><canvas id="fuel-chart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Charts row 2 -->
+  <p class="section-label">Supply chain & deliveries</p>
+  <div class="chart-grid">
+    <div class="card">
+      <p class="card-title">Daily delivery performance</p>
+      <div class="chart-wrap"><canvas id="delivery-chart"></canvas></div>
+    </div>
+    <div class="card">
+      <p class="card-title">Purchase order status breakdown</p>
+      <div class="chart-wrap"><canvas id="po-doughnut"></canvas></div>
+    </div>
+  </div>
+
+  <!-- PO Table -->
+  <p class="section-label">Active purchase orders</p>
+  <div class="card">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>PO #</th><th>Supplier</th><th>ETA</th>
+            <th>Value (USD)</th><th>Delay (days)</th><th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="po-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Pipeline log -->
+  <p class="section-label">Data pipeline log</p>
+  <div class="card">
+    <ul class="log-list" id="log-list"></ul>
+  </div>
+
+</main>
+
+<script>
+  /* ── Chart instances ──────────────────────────────── */
+  let lineChart, fuelChart, deliveryChart, doughnutChart;
+
+  function initCharts() {
+    const lineCtx     = document.getElementById("line-chart").getContext("2d");
+    const fuelCtx     = document.getElementById("fuel-chart").getContext("2d");
+    const deliveryCtx = document.getElementById("delivery-chart").getContext("2d");
+    const doughCtx    = document.getElementById("po-doughnut").getContext("2d");
+
+    const baseOpts = {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+    };
+
+    lineChart = new Chart(lineCtx, {
+      type: "line",
+      data: { labels: [], datasets: [{
+        data: [], borderColor: "#0891b2", backgroundColor: "rgba(8,145,178,.1)",
+        borderWidth: 2, pointRadius: 3, fill: true, tension: .35,
+      }]},
+      options: { ...baseOpts, scales: axisOpts() },
+    });
+
+    fuelChart = new Chart(fuelCtx, {
+      type: "bar",
+      data: { labels: [], datasets: [{
+        data: [], backgroundColor: "#7c3aed", borderRadius: 4, borderSkipped: false,
+      }]},
+      options: { ...baseOpts, scales: axisOpts() },
+    });
+
+    deliveryChart = new Chart(deliveryCtx, {
+      type: "bar",
+      data: { labels: [], datasets: [
+        { label: "On time", data: [], backgroundColor: "#059669", borderRadius: 3 },
+        { label: "Delayed", data: [], backgroundColor: "#fca5a5", borderRadius: 3 },
+      ]},
+      options: {
+        ...baseOpts,
+        plugins: { legend: { display: true, position: "top",
+          labels: { font: { size: 11 }, boxWidth: 10 } } },
+        scales: { ...axisOpts(), x: { stacked: true, ...axisOpts().x }, y: { stacked: true, ...axisOpts().y } },
+      },
+    });
+
+    doughnutChart = new Chart(doughCtx, {
+      type: "doughnut",
+      data: { labels: [], datasets: [{ data: [],
+        backgroundColor: ["#059669","#0891b2","#d97706","#dc2626"],
+        borderWidth: 0, hoverOffset: 6,
+      }]},
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { position: "right", labels: { font: { size: 11 }, boxWidth: 12 } } },
+      },
+    });
+  }
+
+  function axisOpts() {
+    return {
+      x: { grid: { display: false }, ticks: { font: { size: 10 }, color: "#9ca3af", maxTicksLimit: 8 } },
+      y: { grid: { color: "rgba(0,0,0,.05)" }, ticks: { font: { size: 10 }, color: "#9ca3af", maxTicksLimit: 5 } },
+    };
+  }
+
+  /* ── Delta helper ─────────────────────────────────── */
+  function delta(el, val, prev, unit = "%") {
+    const diff = (val - prev).toFixed(1);
+    const sign = diff > 0 ? "+" : "";
+    el.textContent = `${sign}${diff}${unit} vs prev period`;
+    el.className = `kpi-delta ${diff > 0 ? "up" : diff < 0 ? "down" : "neutral"}`;
+  }
+
+  /* ── Fetch & render ───────────────────────────────── */
+  async function fetchAll() {
+    const days = document.getElementById("period").value;
+
+    const [summary, fleet, deliveries, pos] = await Promise.all([
+      fetch("/api/summary").then(r => r.json()),
+      fetch(`/api/fleet?days=${days}`).then(r => r.json()),
+      fetch(`/api/deliveries?days=${days}`).then(r => r.json()),
+      fetch("/api/purchase_orders").then(r => r.json()),
+    ]);
+
+    /* KPIs */
+    document.getElementById("kpi-util").textContent = summary.fleet_utilisation_pct + "%";
+    document.getElementById("kpi-otd").textContent  = summary.on_time_delivery_pct + "%";
+    document.getElementById("kpi-po").textContent   = summary.open_pos;
+    document.getElementById("kpi-dq").textContent   = summary.data_quality_pct + "%";
+    document.getElementById("kpi-po-d").textContent = `${summary.delayed_pos} delayed`;
+    delta(document.getElementById("kpi-util-d"), summary.fleet_utilisation_pct, summary.fleet_util_prev_pct);
+    delta(document.getElementById("kpi-otd-d"),  summary.on_time_delivery_pct,  summary.on_time_prev_pct);
+
+    /* Utilisation bars */
+    const barList = document.getElementById("util-bars");
+    barList.innerHTML = fleet.by_type.map(d => `
+      <li class="bar-item">
+        <div class="bar-meta"><span>${d.type}</span><span>${d.utilisation}%</span></div>
+        <div class="bar-track"><div class="bar-fill" style="width:${d.utilisation}%"></div></div>
+      </li>`).join("");
+
+    /* Line chart */
+    lineChart.data.labels = fleet.weekly.map(d => `Wk ${d.week}`);
+    lineChart.data.datasets[0].data = fleet.weekly.map(d => d.avg_util);
+    lineChart.update();
+
+    /* Fuel chart */
+    fuelChart.data.labels = fleet.weekly.map(d => `Wk ${d.week}`);
+    fuelChart.data.datasets[0].data = fleet.weekly.map(d => d.total_fuel);
+    fuelChart.update();
+
+    /* Delivery chart — sample every N days to avoid clutter */
+    const step = days > 30 ? Math.ceil(deliveries.length / 20) : 1;
+    const sampled = deliveries.filter((_, i) => i % step === 0);
+    deliveryChart.data.labels = sampled.map(d => d.date.slice(5));
+    deliveryChart.data.datasets[0].data = sampled.map(d => d.on_time);
+    deliveryChart.data.datasets[1].data = sampled.map(d => d.delayed);
+    deliveryChart.update();
+
+    /* Doughnut */
+    const sc = pos.status_counts;
+    doughnutChart.data.labels   = Object.keys(sc);
+    doughnutChart.data.datasets[0].data = Object.values(sc);
+    doughnutChart.update();
+
+    /* PO table */
+    document.getElementById("po-tbody").innerHTML = pos.table.map(p => {
+      const cls = { "On track":"on-track","Delayed":"delayed","Pending":"pending","Delivered":"delivered" }[p.status] || "";
+      return `<tr>
+        <td><strong>${p.po_number}</strong></td>
+        <td>${p.supplier}</td>
+        <td>${p.eta}</td>
+        <td>$${Number(p.total_value_usd).toLocaleString()}</td>
+        <td>${p.delay_days > 0 ? `+${p.delay_days}d` : "—"}</td>
+        <td><span class="badge ${cls}">${p.status}</span></td>
+      </tr>`;
+    }).join("");
+
+    document.getElementById("loading").style.display = "none";
+  }
+
+  /* ── Pipeline log (static demo) ──────────────────── */
+  function renderLog() {
+    const logs = [
+      { color: "#059669", text: "fleet_raw.csv ingested — 900 rows loaded", time: "08:14" },
+      { color: "#059669", text: "Null imputation complete — 27 values fixed", time: "08:15" },
+      { color: "#059669", text: "Corrupt fuel values (-999) removed — 18 records", time: "08:15" },
+      { color: "#059669", text: "Feature engineering done — efficiency_score added", time: "08:16" },
+      { color: "#0891b2", text: "KPI summary.json generated", time: "08:16" },
+      { color: "#d97706", text: "PO-1044 flagged: 3-day delay detected", time: "09:02" },
+      { color: "#0891b2", text: "Dashboard metrics recalculated — 4 charts updated", time: "09:30" },
+    ];
+    document.getElementById("log-list").innerHTML = logs.map(l => `
+      <li class="log-item">
+        <div class="log-dot" style="background:${l.color}"></div>
+        <div><p class="log-text">${l.text}</p><p class="log-time">Today, ${l.time}</p></div>
+      </li>`).join("");
+  }
+
+  /* ── Boot ─────────────────────────────────────────── */
+  initCharts();
+  renderLog();
+  fetchAll();
+</script>
+</body>
+</html>
